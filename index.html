@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SVG Map Printer - Print by Room</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: #1a1a2e;
+            color: #eee;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .header {
+            background: #0f0f23;
+            border-bottom: 2px solid #e94560;
+            padding: 12px 20px;
+            flex-shrink: 0;
+            z-index: 100;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #e94560;
+            margin: 0;
+            font-size: 20px;
+        }
+        
+        .main-content {
+            display: flex;
+            gap: 0;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .controls {
+            width: 350px;
+            flex-shrink: 0;
+            background: #16213e;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 15px;
+            border-right: 1px solid #333;
+        }
+        
+        .preview-container {
+            flex: 1;
+            background: #0f0f23;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .svg-container {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0f0f23;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .control-group {
+            margin-bottom: 10px;
+            border: 1px solid #333;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        
+        .control-group:last-child {
+            margin-bottom: 20px;
+        }
+        
+        .control-group h3 {
+            margin: 0;
+            padding: 12px 15px;
+            color: #e94560;
+            font-size: 14px;
+            text-transform: uppercase;
+            background: #0f0f23;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .control-group h3:hover {
+            background: #1a1a2e;
+        }
+        
+        .control-group h3::after {
+            content: '▼';
+            font-size: 10px;
+            transition: transform 0.2s;
+        }
+        
+        .control-group.collapsed h3::after {
+            transform: rotate(-90deg);
+        }
+        
+        .control-content {
+            padding: 15px;
+            display: block;
+        }
+        
+        .control-group.collapsed .control-content {
+            display: none;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #aaa;
+            font-size: 13px;
+        }
+        
+        input[type="number"], input[type="text"], select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #333;
+            border-radius: 5px;
+            background: #0f0f23;
+            color: #eee;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+        
+        .range-value {
+            text-align: right;
+            font-size: 12px;
+            color: #888;
+        }
+        
+        button {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            transition: all 0.2s;
+        }
+        
+        .btn-primary {
+            background: #e94560;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #ff6b6b;
+        }
+        
+        .btn-secondary {
+            background: #333;
+            color: #eee;
+        }
+        
+        .btn-secondary:hover {
+            background: #444;
+        }
+        
+        #svgWrapper {
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+            max-height: 100%;
+            line-height: 0; /* Remove any baseline gap */
+        }
+        
+        #mapSvg {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
+        
+        #selectionCanvas,
+        #interactionCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            /* Width and height set by JavaScript to match image natural dimensions */
+            /* CSS scaling handled by max-width/max-height to match displayed image */
+            max-width: 100%;
+            max-height: 100%;
+        }
+        
+        #interactionCanvas {
+            pointer-events: auto;
+            cursor: crosshair;
+        }
+        
+        .selection-list {
+            max-height: 200px;
+            overflow-y: auto;
+            background: #0f0f23;
+            border-radius: 5px;
+            padding: 10px;
+        }
+        
+        .selection-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px;
+            margin-bottom: 5px;
+            background: #1a1a2e;
+            border-radius: 3px;
+        }
+        
+        .selection-item:hover {
+            background: #252550;
+        }
+        
+        .selection-item .name {
+            flex: 1;
+        }
+        
+        .selection-item input {
+            width: 120px;
+            margin: 0 10px;
+            padding: 4px 8px;
+        }
+        
+        .selection-item .delete-btn {
+            background: #e94560;
+            border: none;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 14px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        
+        .fit-warnings {
+            margin-top: 10px;
+        }
+        
+        .fit-warning {
+            background: #3d2a0a;
+            border-left: 3px solid #f39c12;
+            padding: 8px 10px;
+            margin-bottom: 5px;
+            border-radius: 0 3px 3px 0;
+            font-size: 12px;
+            color: #fcd34d;
+        }
+        
+        .fit-error {
+            background: #3d0a0a;
+            border-left: 3px solid #e94560;
+            color: #fca5a5;
+        }
+        
+        .fit-ok {
+            background: #0a3d2a;
+            border-left: 3px solid #4ade80;
+            color: #86efac;
+        }
+        
+        .calibration-active #calibrateBtn {
+            background: #e94560;
+            color: white;
+        }
+        
+        .info-box {
+            background: #0f0f23;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            color: #888;
+            margin-top: 10px;
+        }
+        
+        .info-box strong {
+            color: #e94560;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+        
+        .status.success {
+            background: #0a3d2a;
+            color: #4ade80;
+        }
+        
+        .status.error {
+            background: #3d0a0a;
+            color: #f87171;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .checkbox-group input[type="checkbox"] {
+            width: auto;
+            margin: 0;
+        }
+        
+        .checkbox-group label {
+            margin: 0;
+            color: #eee;
+        }
+        
+        .coordinates {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.8);
+            padding: 10px 15px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            z-index: 50;
+        }
+        
+        .tabs {
+            display: flex;
+            margin-bottom: 15px;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 10px;
+            background: #0f0f23;
+            border: none;
+            color: #888;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+        
+        .tab:first-child {
+            border-radius: 5px 0 0 5px;
+        }
+        
+        .tab:last-child {
+            border-radius: 0 5px 5px 0;
+        }
+        
+        .tab.active {
+            background: #e94560;
+            color: white;
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🗺️ SVG to Printable Page</h1>
+    </div>
+    
+    <div class="main-content">
+        <div class="controls">
+            <div class="control-group" data-section="file">
+                <h3>📁 Load SVG</h3>
+                <div class="control-content">
+                    <p style="font-size: 12px; color: #888; margin: 0 0 10px 0;">
+                        Select an SVG or image file from your computer.
+                    </p>
+                    <input type="file" id="fileInput" accept=".svg,.png,.jpg,.jpeg,.gif,.webp" style="padding: 8px; cursor: pointer;">
+                    <div id="fileInfo" style="margin-top: 10px; padding: 10px; background: #0f0f23; border-radius: 5px; font-size: 12px; color: #888; display: none;">
+                        <strong style="color: #e94560;">File:</strong> <span id="fileName"></span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="control-group" data-section="calibration">
+                <h3>📐 Scale Calibration</h3>
+                <div class="control-content">
+                    <p style="font-size: 12px; color: #888; margin: 0 0 10px 0;">
+                        Draw a reference line on the map, then specify how long it should be when printed.
+                    </p>
+                    <button class="btn-secondary" id="calibrateBtn" onclick="startCalibration()">📏 Draw Calibration Line</button>
+                    <div id="calibrationInfo" style="display: none; margin-top: 10px;">
+                        <canvas id="zoomCanvas" style="width: 100%; height: 310px; border: 2px solid #00ff00; border-radius: 5px; background: #0f0f23; margin-bottom: 10px; display: none;"></canvas>
+                        <div id="endpointAdjust" style="display: none; margin-bottom: 10px;">
+                            <label style="font-size: 11px; color: #00ff00;">Fine-tune endpoints:</label>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 5px;">
+                                <div>
+                                    <label style="font-size: 10px;">Start X:</label>
+                                    <input type="number" id="startX" step="1" style="padding: 4px; font-size: 12px;">
+                                </div>
+                                <div>
+                                    <label style="font-size: 10px;">Start Y:</label>
+                                    <input type="number" id="startY" step="1" style="padding: 4px; font-size: 12px;">
+                                </div>
+                                <div>
+                                    <label style="font-size: 10px;">End X:</label>
+                                    <input type="number" id="endX" step="1" style="padding: 4px; font-size: 12px;">
+                                </div>
+                                <div>
+                                    <label style="font-size: 10px;">End Y:</label>
+                                    <input type="number" id="endY" step="1" style="padding: 4px; font-size: 12px;">
+                                </div>
+                            </div>
+                        </div>
+                        <label>Reference line length (pixels):</label>
+                        <input type="number" id="calibrationPixels" value="0" step="0.1" readonly style="background: #1a1a2e;">
+                        <label>This line should print as (inches):</label>
+                        <input type="number" id="calibrationInches" value="1" step="0.1" min="0.1">
+                    </div>
+                    <div class="info-box">
+                        <strong>Scale:</strong> <span id="scaleInfo">Not calibrated</span><br>
+                        <strong>Pixels per inch:</strong> <span id="ppiInfo">--</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="control-group collapsed" data-section="page-settings">
+                <h3>📄 Page Settings</h3>
+                <div class="control-content">
+                    <label>Page Size:</label>
+                    <select id="pageSize">
+                        <option value="letter">Letter (8.5" × 11")</option>
+                        <option value="legal">Legal (8.5" × 14")</option>
+                        <option value="tabloid">Tabloid (11" × 17")</option>
+                        <option value="a4">A4 (8.27" × 11.69")</option>
+                    </select>
+                    <label>Orientation:</label>
+                    <select id="orientation">
+                        <option value="portrait">Portrait</option>
+                        <option value="landscape">Landscape</option>
+                    </select>
+                    <label>Margin (inches):</label>
+                    <input type="number" id="margin" value="0.5" step="0.1" min="0">
+                </div>
+            </div>
+            
+            <div class="control-group collapsed" data-section="selection">
+                <h3>✏️ Selections</h3>
+                <div class="control-content">
+                    <div class="tabs">
+                        <button class="tab active" data-tab="rectangle">Rectangle</button>
+                        <button class="tab" data-tab="polygon">Polygon</button>
+                    </div>
+                    
+                    <div id="rectangleTab" class="tab-content active">
+                        <p style="font-size: 12px; color: #888; margin: 10px 0;">Click and drag on the map to select a rectangular region.</p>
+                    </div>
+                    
+                    <div id="polygonTab" class="tab-content">
+                        <p style="font-size: 12px; color: #888; margin: 10px 0;">Click to add points. Double-click to complete the polygon.</p>
+                    </div>
+                    
+                    <button class="btn-secondary" onclick="clearCurrentSelection()">Clear Current Selection</button>
+                    <button class="btn-primary" id="addSelectionBtn" onclick="mapPrinter.updateCurrentSelection()">Add Selection</button>
+                    <button class="btn-primary" id="updateSelectionBtn" onclick="mapPrinter.updateCurrentSelection()" style="display: none; background: #f39c12;">Update Selection</button>
+                    
+                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #333;">
+                        <h4 style="margin: 0 0 10px 0; font-size: 12px; color: #e94560; text-transform: uppercase;">📋 Saved Selections</h4>
+                        <div id="selectionList" class="selection-list">
+                            <p style="color: #666; font-size: 12px; text-align: center;">No selections yet</p>
+                        </div>
+                        <div id="fitWarnings" class="fit-warnings"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <button class="btn-primary" onclick="generatePDF()">🖨️ Generate PDF</button>
+            
+            <div id="status"></div>
+        </div>
+        
+        <div class="preview-container">
+            <div class="svg-container" id="svgContainer">
+                <div id="svgWrapper">
+                    <img id="mapSvg" src="shadow_caves.svg" alt="Map">
+                    <canvas id="selectionCanvas"></canvas>
+                    <canvas id="interactionCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="coordinates">
+        X: <span id="coordX">0</span>, Y: <span id="coordY">0</span>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
